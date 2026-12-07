@@ -1,0 +1,29 @@
+category: package-managers
+description: Download caches for Homebrew, pip, npm, and cargo.
+rules:
+  - id: homebrew-cache
+    path: "~/Library/Caches/Homebrew"
+    min_age_days: 30
+    safety: >-
+      Homebrew download cache only. Does not remove Homebrew itself, the
+      Cellar, or installed formulae.
+    needs_full_disk_access: false
+  - id: pip-cache
+    path: "~/Library/Caches/pip"
+    min_age_days: 30
+    safety: >-
+      pip's wheel cache. Does not remove virtualenvs or installed packages.
+    needs_full_disk_access: false
+  - id: npm-cache
+    path: "~/.npm"
+    min_age_days: 30
+    safety: >-
+      npm's download cache. Does not remove node_modules or global packages.
+    needs_full_disk_access: false
+  - id: cargo-cache
+    path: "~/.cargo/registry/cache"
+    min_age_days: 30
+    safety: >-
+      Cargo crate tarball cache. Does not remove the Rust toolchain or project
+      target directories.
+    needs_full_disk_access: false

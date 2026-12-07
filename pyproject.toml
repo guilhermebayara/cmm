@@ -1,0 +1,30 @@
+[project]
+name = "tidy"
+version = "0.1.0"
+description = "A macOS cleanup CLI that moves caches and leftovers to the Trash."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "typer>=0.12.3",
+  "rich>=13.7",
+  "PyYAML>=6.0",
+  "send2trash>=1.8.3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+tidy = "tidy.cli:main"
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"

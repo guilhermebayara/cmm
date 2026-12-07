@@ -1,0 +1,11 @@
+category: xcode
+description: Xcode DerivedData for projects you have not built recently.
+rules:
+  - id: xcode-derived-data
+    path: "~/Library/Developer/Xcode/DerivedData/*"
+    min_age_days: 30
+    unit: directory
+    safety: >-
+      One folder per Xcode project. Xcode regenerates DerivedData on the next
+      build. The Xcode app, archives, and simulators are not matched.
+    needs_full_disk_access: false
