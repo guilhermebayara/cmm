@@ -1,0 +1,31 @@
+category: browsers
+description: Disk caches for Chrome, Safari, and Firefox.
+rules:
+  - id: chrome-cache
+    path: "~/Library/Caches/Google/Chrome"
+    min_age_days: 14
+    safety: >-
+      Chrome's disk cache. Bookmarks, history, and passwords live under
+      Application Support and are not matched.
+    needs_full_disk_access: false
+  - id: safari-cache
+    path: "~/Library/Caches/com.apple.Safari"
+    min_age_days: 14
+    safety: >-
+      Safari's user cache. Reading it often needs Full Disk Access. History
+      and bookmarks are not in this folder.
+    needs_full_disk_access: true
+  - id: safari-container-cache
+    path: "~/Library/Containers/com.apple.Safari/Data/Library/Caches"
+    min_age_days: 14
+    safety: >-
+      Safari's container cache on newer macOS. Needs Full Disk Access. Does
+      not include the history database.
+    needs_full_disk_access: true
+  - id: firefox-cache
+    path: "~/Library/Caches/Firefox"
+    min_age_days: 14
+    safety: >-
+      Firefox disk cache. History (places.sqlite) lives under Application
+      Support and is not matched.
+    needs_full_disk_access: false

@@ -1,0 +1,15 @@
+# Extra paths tidy refuses to touch, one per line.
+# ~ is expanded. Blank lines and comments are ignored.
+# Documents and Desktop are always protected in code; they are listed here
+# so this file shows the local deny list in one place.
+
+~/Documents
+~/Desktop
+~/Pictures
+~/Movies
+~/Music
+~/.ssh
+~/Library/Mail
+~/Library/Messages
+~/Library/Photos
+~/Library/Mobile Documents

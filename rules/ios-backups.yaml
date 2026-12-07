@@ -1,0 +1,12 @@
+category: ios-backups
+description: Old local iPhone and iPad backups.
+rules:
+  - id: ios-device-backups
+    path: "~/Library/Application Support/MobileSync/Backup/*"
+    min_age_days: 180
+    unit: directory
+    safety: >-
+      Each match is one whole device backup older than the age threshold.
+      The backup is moved as a complete folder. Finder can create a new
+      backup later. Reading these folders needs Full Disk Access.
+    needs_full_disk_access: true
