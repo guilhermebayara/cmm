@@ -1,6 +1,6 @@
 # tidy
 
-`tidy` is a macOS 13+ cleanup CLI. It measures caches and leftovers, and when you say so it moves them to the Trash. It does not delete files outright, it does not phone home, and it does not scan for malware.
+`tidy` is a macOS 13+ cleanup CLI. It measures caches and leftovers, and when you say so it moves them to the Trash. It does not delete files outright, it does not phone home, and it does not scan for malware. A SwiftUI app in [`macos/`](macos/) is a window on the same commands. The app does not delete files itself.
 
 On anything other than macOS 13 (Ventura) or later, `tidy` prints an error and exits before it reads rules or touches a file.
 
@@ -27,22 +27,56 @@ pip install -e .
 | `tidy clean` | Dry run. Prints what would move. |
 | `tidy clean --yes` | Moves matches to the Trash and appends a line per move to `./data/log.jsonl`. |
 | `tidy undo <run-id>` | Moves that run's items back out of the Trash when they are still there. |
+| `tidy runs` | Lists Trash runs recorded in `./data/log.jsonl`. Does not move files. |
 | `tidy startup` | Lists login items and `~/Library/LaunchAgents`, with signing status from `codesign -dv`. Local only. |
 
 Sizes accept forms like `500MB`, `1.5GB`, and `100KB` (1024-based). Ages accept `180d`, `4w`, `6m` (30-day months), and `1y`.
 
-`tidy clean` without `--yes` is always a dry run, including in a terminal. Nothing is moved unless you pass `--yes`. Uninstall is the opposite: it asks about each group unless you pass `--dry-run`.
+`tidy clean` without `--yes` is always a dry run, including in a terminal and including `tidy clean --json`. Nothing is moved unless you pass `--yes`. Uninstall is the opposite: it asks about each group unless you pass `--dry-run`.
+
+`tidy scan`, `tidy clean`, `tidy undo`, `tidy runs`, `tidy big`, and `tidy dupes` accept `--json`. They print one JSON object. Tables stay the default. The app uses `--json`.
+
+## Tidy app
+
+`macos/` is a SwiftUI app for macOS 13 or later, named Tidy. It calls the `tidy` command on `PATH` (`tidy scan`, `tidy clean`, `tidy clean --yes`, `tidy runs`, `tidy undo`, and, on the Find screen, `tidy big` and `tidy dupes`). Clean shows the dry-run plan first. The Trash button asks you to confirm, and only that confirmation runs `tidy clean --yes`. Undo lists run ids from `./data/log.jsonl` via `tidy runs`, then runs `tidy undo` for the one you pick.
+
+The app will not scan, clean, or undo unless the first `tidy` on `PATH` is this cleanup CLI. Its `--help` text contains “does not delete files outright”. macOS also ships HTML Tidy at `/usr/bin/tidy`. That binary is a different program. Activate this project's virtualenv so the cleanup command comes first, then launch Tidy from that Terminal.
+
+### Build and open
+
+From the repository root:
+
+```bash
+source .venv/bin/activate
+cd macos
+swift build -c release
+.build/release/Tidy
+```
+
+`swift run -c release` builds and opens the same window. Full Disk Access applies to the Terminal or iTerm you launched it from, the same way it does for the CLI.
+
+To build a `Tidy.app` bundle, so Full Disk Access applies to Tidy:
+
+```bash
+source .venv/bin/activate
+./macos/scripts/build-app.sh
+open macos/dist/Tidy.app
+```
+
+A bundle opened from Finder does not inherit your shell `PATH`. If the cleanup `tidy` lives only in `.venv/bin`, the window explains that and leaves scan, clean, and undo off. Launch `.build/release/Tidy` from the activated Terminal, or install the `tidy` console script on a directory the GUI process already searches, ahead of `/usr/bin`.
+
+`swift test` inside `macos/` checks the command lines the app is allowed to run. A preview is `tidy clean --json`. A confirmed clean is `tidy clean --yes --json`.
 
 ## Full Disk Access
 
-Some of your own files are unreadable until Terminal has Full Disk Access. Safari's caches and iPhone backups are the rules that need it. Grant it like this:
+Some of your own files are unreadable until the process running `tidy` has Full Disk Access. Safari's caches and iPhone backups are the rules that need it. When you use the CLI, or you launch the Tidy binary from a shell, that process is Terminal or iTerm. When you open `Tidy.app`, that process is Tidy. Grant it like this:
 
 1. Open **System Settings**.
 2. Go to **Privacy & Security → Full Disk Access**.
-3. Turn **Terminal** on. If it is not listed, click **+** and choose `/Applications/Utilities/Terminal.app` (or iTerm, if that is what you use).
-4. Quit Terminal and open it again. macOS only applies the permission to new processes.
+3. Turn **Terminal** on if you run `tidy` or the Tidy binary from Terminal. If it is not listed, click **+** and choose `/Applications/Utilities/Terminal.app` (or iTerm, if that is what you use). Turn **Tidy** on if you open `Tidy.app`.
+4. Quit that app and open it again. macOS only applies the permission to new processes.
 
-`tidy` does not prompt for this and does not try to get around it. If a rule needs Full Disk Access and some paths cannot be read, `tidy scan` says so and still reports the size it could measure.
+`tidy` does not prompt for this and does not try to get around it. If a rule needs Full Disk Access and some paths cannot be read, `tidy scan` says so and still reports the size it could measure. The scan screen shows that same note.
 
 ## Trash undo
 
@@ -103,4 +137,4 @@ The platform check is a normal function. Tests other than that check do not call
 
 ## What this tool does not do
 
-No account, no telemetry, and no network calls. There is no malware scan, no menu-bar monitor, no maintenance script, and no Photos library cleanup.
+No account, no telemetry, and no network calls. There is no malware scan, no menu-bar monitor, no maintenance script, and no Photos library cleanup. The Tidy app stays inside those same limits: it has no menu-bar agent, it does not scan for malware, and it does not clean a Photos library.

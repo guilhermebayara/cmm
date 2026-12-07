@@ -7,3 +7,6 @@ dist/
 build/
 .venv/
 data/log.jsonl
+macos/.build/
+macos/.swiftpm/
+macos/dist/

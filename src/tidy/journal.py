@@ -60,3 +60,39 @@ def records_for_run(log_file: Path, run_id: str, *, action: str = "trash") -> li
         for record in read_records(log_file)
         if record.get("run_id") == run_id and record.get("action") == action
     ]
+
+
+def summarize_runs(log_file: Path) -> list[dict]:
+    """Group Trash records by run id. Does not move or delete files.
+
+    Each summary uses the earliest timestamp in the run. Restore lines are
+    ignored so a later undo does not hide the run that created them.
+    """
+    grouped: dict[str, dict] = {}
+    for record in read_records(log_file):
+        if record.get("action") != "trash":
+            continue
+        run_id = record.get("run_id")
+        if not isinstance(run_id, str) or not run_id:
+            continue
+        bucket = grouped.get(run_id)
+        if bucket is None:
+            bucket = {
+                "run_id": run_id,
+                "timestamp": str(record.get("timestamp") or ""),
+                "command": str(record.get("command") or ""),
+                "items": 0,
+                "bytes": 0,
+            }
+            grouped[run_id] = bucket
+        bucket["items"] += 1
+        try:
+            bucket["bytes"] += int(record.get("bytes") or 0)
+        except (TypeError, ValueError):
+            pass
+        stamp = str(record.get("timestamp") or "")
+        if stamp and (not bucket["timestamp"] or stamp < bucket["timestamp"]):
+            bucket["timestamp"] = stamp
+    runs = list(grouped.values())
+    runs.sort(key=lambda item: item["timestamp"], reverse=True)
+    return runs
