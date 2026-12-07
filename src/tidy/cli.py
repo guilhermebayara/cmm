@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import sys
-from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import plistlib
 import typer
@@ -16,9 +14,21 @@ from tidy.big import find_large
 from tidy.clean import perform_clean, perform_undo
 from tidy.collect import dedupe
 from tidy.dupes import find_duplicates
+from tidy.journal import summarize_runs
 from tidy.platform_gate import require_macos_13
-from tidy.project import discover_project
+from tidy.project import ProjectPaths, discover_project
 from tidy.quantities import format_size, parse_age, parse_size
+from tidy.report import (
+    big_payload,
+    clean_payload,
+    display_timestamp,
+    dupes_payload,
+    emit_json,
+    runs_payload,
+    scan_note,
+    scan_payload,
+    undo_payload,
+)
 from tidy.rules import load_rules
 from tidy.safety import ProtectedPathError, load_policy
 from tidy.startup import list_startup_items
@@ -31,7 +41,11 @@ app = typer.Typer(
 )
 
 console = Console()
-_ZONE = ZoneInfo("America/Sao_Paulo")
+
+
+def _json_option():
+    """A fresh flag so each command owns its own Typer option."""
+    return typer.Option(False, "--json", help="Print one JSON object instead of a table.")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -44,13 +58,16 @@ def main(argv: list[str] | None = None) -> None:
 
 
 @app.command()
-def scan() -> None:
+def scan(json_output: bool = _json_option()) -> None:
     """Show how much each rule would free. Does not delete or move anything."""
-    project = discover_project()
+    project = _project(as_json=json_output)
     policy = load_policy(protect_file=project.protect_file)
     from tidy.collect import scan_rules
 
     scans = scan_rules(load_rules(project.rules_dir), policy)
+    if json_output:
+        emit_json(scan_payload(scans, project))
+        return
     table = Table(title="tidy scan (nothing is deleted)")
     table.add_column("Category")
     table.add_column("Rule")
@@ -59,15 +76,7 @@ def scan() -> None:
     table.add_column("FDA")
     table.add_column("Note")
     for item in scans:
-        note = item.rule.safety
-        if item.skipped_reason:
-            note = f"skipped: {item.skipped_reason}"
-        elif item.missing:
-            note = "path is not present"
-        elif item.unreadable and item.rule.needs_full_disk_access:
-            note = "some paths were unreadable; grant Full Disk Access to Terminal"
-        elif item.unreadable:
-            note = f"{item.unreadable} path(s) were unreadable"
+        note = scan_note(item)
         table.add_row(
             item.rule.category,
             item.rule.id,
@@ -95,9 +104,10 @@ def big(
         help="Directory to scan. Defaults to your home folder.",
     ),
     limit: int = typer.Option(50, "--limit", min=1, help="Maximum rows to print."),
+    json_output: bool = _json_option(),
 ) -> None:
     """List large files that have not been modified recently."""
-    project = discover_project()
+    project = _project(as_json=json_output)
     policy = load_policy(protect_file=project.protect_file)
     try:
         min_bytes = parse_size(over)
@@ -105,14 +115,16 @@ def big(
         start = policy.home if root is None else root
         found = find_large(start, policy, min_bytes=min_bytes, min_age_days=min_age)
     except (ProtectedPathError, ValueError, FileNotFoundError, NotADirectoryError) as exc:
-        _fail(str(exc))
+        _fail(str(exc), as_json=json_output)
+    if json_output:
+        emit_json(big_payload(over=over, older=older, root=start, shown=found[:limit], total=len(found)))
+        return
     table = Table(title=f"Files at least {over} and unmodified for {older}")
     table.add_column("Size", justify="right")
     table.add_column("Modified")
     table.add_column("Path")
     for item in found[:limit]:
-        modified = datetime.fromtimestamp(item.mtime, tz=_ZONE).strftime("%Y-%m-%d %H:%M %Z")
-        table.add_row(format_size(item.size), modified, str(item.path))
+        table.add_row(format_size(item.size), display_timestamp(item.mtime), str(item.path))
     console.print(table)
     if len(found) > limit:
         console.print(f"Showing {limit} of {len(found)} files.")
@@ -124,14 +136,18 @@ def big(
 @app.command()
 def dupes(
     folder: Path = typer.Argument(..., exists=True, file_okay=False, dir_okay=True, readable=True),
+    json_output: bool = _json_option(),
 ) -> None:
     """Group identical files by size, then a partial hash, then full SHA-256."""
-    project = discover_project()
+    project = _project(as_json=json_output)
     policy = load_policy(protect_file=project.protect_file)
     try:
         groups = find_duplicates(folder, policy)
     except (ProtectedPathError, FileNotFoundError, OSError) as exc:
-        _fail(str(exc))
+        _fail(str(exc), as_json=json_output)
+    if json_output:
+        emit_json(dupes_payload(folder, groups))
+        return
     if not groups:
         console.print(f"No duplicate files in {folder}.")
         return
@@ -205,10 +221,16 @@ def clean(
         "--yes",
         help="Move matches to the Trash. Without this flag, clean is a dry run.",
     ),
+    json_output: bool = _json_option(),
 ) -> None:
     """Move rule matches to the Trash. Dry run unless --yes."""
-    project = discover_project()
+    project = _project(as_json=json_output)
     result = perform_clean(project, yes=yes)
+    if json_output:
+        emit_json(clean_payload(result, project))
+        if result.errors:
+            raise typer.Exit(code=1)
+        return
     table = Table(title="tidy clean" + (" (dry run)" if result.dry_run else ""))
     table.add_column("Category")
     table.add_column("Rule")
@@ -245,10 +267,16 @@ def clean(
 @app.command()
 def undo(
     run_id: str = typer.Argument(..., help="Run id printed by tidy clean --yes or tidy uninstall."),
+    json_output: bool = _json_option(),
 ) -> None:
     """Move files from a logged run back out of the Trash."""
-    project = discover_project()
+    project = _project(as_json=json_output)
     result = perform_undo(project, run_id)
+    if json_output:
+        emit_json(undo_payload(result, project))
+        if result.errors or not result.restored:
+            raise typer.Exit(code=1)
+        return
     for record in result.restored:
         console.print(f"Restored {record['original_path']}")
     for error in result.errors:
@@ -258,6 +286,40 @@ def undo(
     if result.errors or not result.restored:
         raise typer.Exit(code=1)
     console.print(f"Restored {len(result.restored)} path(s) for {run_id}.")
+
+
+@app.command()
+def runs(json_output: bool = _json_option()) -> None:
+    """List Trash runs recorded in ./data/log.jsonl. Does not move files."""
+    project = _project(as_json=json_output)
+    try:
+        summaries = summarize_runs(project.log_file)
+    except (ValueError, OSError) as exc:
+        _fail(str(exc), as_json=json_output)
+    if json_output:
+        emit_json(runs_payload(project, summaries))
+        return
+    if not summaries:
+        console.print(f"No Trash runs in {project.log_file}.")
+        return
+    table = Table(title="Trash runs")
+    table.add_column("Run id")
+    table.add_column("When")
+    table.add_column("Command")
+    table.add_column("Items", justify="right")
+    table.add_column("Size", justify="right")
+    for item in summaries:
+        when = display_timestamp(item["timestamp"]) if item["timestamp"] else ""
+        table.add_row(
+            item["run_id"],
+            when,
+            item["command"],
+            str(item["items"]),
+            format_size(int(item["bytes"])),
+        )
+    console.print(table)
+    console.print(f"Logged in {project.log_file}. Restore one with [bold]tidy undo[/bold].")
+    console.print("This command only lists runs.")
 
 
 @app.command()
@@ -301,7 +363,23 @@ def _print_uninstall(result) -> None:
     console.print(table)
 
 
-def _fail(message: str) -> None:
-    console.print(f"[red]{message}[/red]")
+def _project(*, as_json: bool) -> ProjectPaths:
+    try:
+        return discover_project()
+    except SystemExit as exc:
+        if not as_json:
+            raise
+        text = exc.code if isinstance(exc.code, str) else (
+            "Could not find ./rules and ./data/protect.txt.\n"
+            "Run tidy from the tidy project directory."
+        )
+        _fail(text, as_json=True)
+
+
+def _fail(message: str, *, as_json: bool = False) -> None:
+    if as_json:
+        emit_json({"ok": False, "error": message})
+    else:
+        console.print(f"[red]{message}[/red]")
     raise typer.Exit(code=1)
 
